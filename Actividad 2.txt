@@ -1,0 +1,311 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+from datetime import datetime
+
+
+class Huesped:
+    def __init__(self, nombres, apellidos, documento):
+        self.nombres = nombres
+        self.apellidos = apellidos
+        self.documento = documento
+        self.fecha_ingreso = None
+        self.fecha_salida = None
+
+    def set_fecha_ingreso(self, fecha):
+        self.fecha_ingreso = fecha
+
+    def set_fecha_salida(self, fecha):
+        self.fecha_salida = fecha
+
+    def obtener_dias_alojamiento(self):
+        if self.fecha_ingreso and self.fecha_salida:
+            diferencia = (self.fecha_salida - self.fecha_ingreso).days
+            return max(diferencia, 0)
+        return 0
+
+
+class Habitacion:
+    def __init__(self, numero, disponible, precio_dia):
+        self.numero = numero
+        self.disponible = disponible
+        self.precio_dia = precio_dia
+        self.huesped = None
+
+
+class Hotel:
+    def __init__(self):
+        self.lista_habitaciones = []
+        for i in range(1, 11):
+            precio = 120000 if i <= 5 else 160000
+            self.lista_habitaciones.append(Habitacion(i, True, precio))
+
+    def buscar_habitacion(self, numero):
+        if 1 <= numero <= 10:
+            return self.lista_habitaciones[numero - 1]
+        return None
+
+
+class VentanaIngreso(tk.Toplevel):
+    def __init__(self, master, hotel, numero_habitacion, callback_actualizar=None):
+        super().__init__(master)
+        self.title(f"Ingreso - Habitación {numero_habitacion}")
+        self.geometry("330x270")
+        self.resizable(False, False)
+        self.hotel = hotel
+        self.habitacion = hotel.buscar_habitacion(numero_habitacion)
+        self.callback_actualizar = callback_actualizar
+        self.grab_set()
+
+        self._crear_componentes()
+
+    def _crear_componentes(self):
+        frame = ttk.Frame(self, padding=15)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text=f"Habitación: {self.habitacion.numero}", font=("Arial", 10, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8)
+        )
+
+        ttk.Label(frame, text="Fecha (aaaa-mm-dd):").grid(row=1, column=0, sticky="w", pady=4)
+        self.txt_fecha = ttk.Entry(frame, width=20)
+        self.txt_fecha.insert(0, datetime.now().strftime("%Y-%m-%d"))
+        self.txt_fecha.grid(row=1, column=1, pady=4)
+
+        ttk.Label(frame, text="Huésped:", font=("Arial", 9, "bold")).grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(10, 4)
+        )
+
+        ttk.Label(frame, text="Nombre:").grid(row=3, column=0, sticky="w", pady=4)
+        self.txt_nombre = ttk.Entry(frame, width=20)
+        self.txt_nombre.grid(row=3, column=1, pady=4)
+
+        ttk.Label(frame, text="Apellidos:").grid(row=4, column=0, sticky="w", pady=4)
+        self.txt_apellidos = ttk.Entry(frame, width=20)
+        self.txt_apellidos.grid(row=4, column=1, pady=4)
+
+        ttk.Label(frame, text="Doc. de identidad:").grid(row=5, column=0, sticky="w", pady=4)
+        self.txt_documento = ttk.Entry(frame, width=20)
+        self.txt_documento.grid(row=5, column=1, pady=4)
+
+        frame_btn = ttk.Frame(frame)
+        frame_btn.grid(row=6, column=0, columnspan=2, pady=15)
+        ttk.Button(frame_btn, text="Aceptar", command=self.registrar).pack(side="left", padx=8)
+        ttk.Button(frame_btn, text="Cancelar", command=self.destroy).pack(side="left", padx=8)
+
+    def registrar(self):
+        fecha_str = self.txt_fecha.get().strip()
+        nombre = self.txt_nombre.get().strip()
+        apellidos = self.txt_apellidos.get().strip()
+        documento = self.txt_documento.get().strip()
+
+        if not fecha_str or not nombre or not apellidos or not documento:
+            messagebox.showerror("Error", "Todos los campos son obligatorios.", parent=self)
+            return
+
+        try:
+            fecha_ingreso = datetime.strptime(fecha_str, "%Y-%m-%d")
+        except ValueError:
+            messagebox.showerror("Error", "La fecha debe tener el formato aaaa-mm-dd.", parent=self)
+            return
+
+        huesped = Huesped(nombre, apellidos, documento)
+        huesped.set_fecha_ingreso(fecha_ingreso)
+        self.habitacion.huesped = huesped
+        self.habitacion.disponible = False
+
+        messagebox.showinfo("Mensaje", "El huésped ha sido registrado.", parent=self)
+        if self.callback_actualizar:
+            self.callback_actualizar()
+        self.destroy()
+
+
+class VentanaHabitaciones(tk.Toplevel):
+    def __init__(self, master, hotel):
+        super().__init__(master)
+        self.title("Habitaciones")
+        self.geometry("620x300")
+        self.resizable(False, False)
+        self.hotel = hotel
+        self.grab_set()
+
+        self._crear_componentes()
+
+    def _crear_componentes(self):
+        frame = ttk.Frame(self, padding=15)
+        frame.pack(fill="both", expand=True)
+
+        self.frame_grid = ttk.Frame(frame)
+        self.frame_grid.pack(fill="both", expand=True)
+        self.actualizar_vista()
+
+        frame_inferior = ttk.Frame(frame)
+        frame_inferior.pack(pady=(15, 0))
+
+        ttk.Label(frame_inferior, text="Habitación a reservar:").pack(side="left", padx=5)
+        self.spin_hab = ttk.Spinbox(frame_inferior, from_=1, to=10, width=5)
+        self.spin_hab.set(1)
+        self.spin_hab.pack(side="left", padx=5)
+        ttk.Button(frame_inferior, text="Aceptar", command=self.seleccionar_habitacion).pack(side="left", padx=10)
+
+    def actualizar_vista(self):
+        for widget in self.frame_grid.winfo_children():
+            widget.destroy()
+
+        for idx, hab in enumerate(self.hotel.lista_habitaciones):
+            fila = 0 if idx < 5 else 1
+            col = idx % 5
+            estado = "Disponible" if hab.disponible else "No disponible"
+            color = "#e6f4ea" if hab.disponible else "#fce8e6"
+
+            caja = tk.Frame(self.frame_grid, bg=color, bd=1, relief="solid", padx=8, pady=8)
+            caja.grid(row=fila, column=col, padx=5, pady=5, sticky="nsew")
+
+            tk.Label(caja, text=f"Habitación {hab.numero}", bg=color, font=("Arial", 9, "bold")).pack()
+            tk.Label(caja, text=estado, bg=color, font=("Arial", 8)).pack()
+            tk.Label(caja, text=f"${hab.precio_dia:,.0f}/día", bg=color, font=("Arial", 8)).pack()
+
+    def seleccionar_habitacion(self):
+        try:
+            num = int(self.spin_hab.get())
+        except ValueError:
+            messagebox.showerror("Error", "Número de habitación inválido.", parent=self)
+            return
+
+        hab = self.hotel.buscar_habitacion(num)
+        if not hab:
+            messagebox.showerror("Error", "La habitación debe estar entre 1 y 10.", parent=self)
+            return
+
+        if not hab.disponible:
+            messagebox.showerror("Error", "La habitación está ocupada.", parent=self)
+            return
+
+        VentanaIngreso(self, self.hotel, num, callback_actualizar=self.actualizar_vista)
+
+
+class VentanaSalida(tk.Toplevel):
+    def __init__(self, master, hotel, numero_habitacion):
+        super().__init__(master)
+        self.title("Salida de huéspedes")
+        self.geometry("330x290")
+        self.resizable(False, False)
+        self.hotel = hotel
+        self.habitacion = hotel.buscar_habitacion(numero_habitacion)
+        self.grab_set()
+
+        self._crear_componentes()
+
+    def _crear_componentes(self):
+        frame = ttk.Frame(self, padding=15)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text=f"Habitación: {self.habitacion.numero}", font=("Arial", 10, "bold")).pack(pady=(0, 6))
+
+        fecha_ing_str = self.habitacion.huesped.fecha_ingreso.strftime("%Y-%m-%d")
+        ttk.Label(frame, text=f"Huésped: {self.habitacion.huesped.nombres} {self.habitacion.huesped.apellidos}").pack(anchor="w")
+        ttk.Label(frame, text=f"Fecha de ingreso: {fecha_ing_str}").pack(anchor="w", pady=(0, 10))
+
+        ttk.Label(frame, text="Fecha de salida (aaaa-mm-dd):").pack(anchor="w")
+        self.txt_fecha_salida = ttk.Entry(frame, width=25)
+        self.txt_fecha_salida.insert(0, datetime.now().strftime("%Y-%m-%d"))
+        self.txt_fecha_salida.pack(anchor="w", pady=4)
+
+        ttk.Button(frame, text="Calcular", command=self.calcular).pack(pady=8)
+
+        self.lbl_dias = ttk.Label(frame, text="Cantidad de días: -")
+        self.lbl_dias.pack(anchor="w")
+        self.lbl_total = ttk.Label(frame, text="Total: $0", font=("Arial", 10, "bold"))
+        self.lbl_total.pack(anchor="w", pady=(2, 10))
+
+        self.btn_salida = ttk.Button(frame, text="Registrar Salida", command=self.registrar_salida, state="disabled")
+        self.btn_salida.pack()
+
+    def calcular(self):
+        fecha_str = self.txt_fecha_salida.get().strip()
+        try:
+            fecha_salida = datetime.strptime(fecha_str, "%Y-%m-%d")
+        except ValueError:
+            messagebox.showerror("Error", "Formato inválido. Usa aaaa-mm-dd.", parent=self)
+            return
+
+        if fecha_salida <= self.habitacion.huesped.fecha_ingreso:
+            messagebox.showerror("Error", "La fecha de salida debe ser posterior a la de ingreso.", parent=self)
+            return
+
+        self.habitacion.huesped.set_fecha_salida(fecha_salida)
+        dias = self.habitacion.huesped.obtener_dias_alojamiento()
+        total = dias * self.habitacion.precio_dia
+
+        self.lbl_dias.config(text=f"Cantidad de días: {dias}")
+        self.lbl_total.config(text=f"Total: ${total:,.0f}")
+        self.btn_salida.config(state="normal")
+
+    def registrar_salida(self):
+        self.habitacion.huesped = None
+        self.habitacion.disponible = True
+        messagebox.showinfo("Mensaje", "Se ha registrado la salida del huésped.", parent=self)
+        self.destroy()
+
+
+class VentanaPrincipalHotel(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Hotel")
+        self.geometry("340x240")
+        self.resizable(False, False)
+        self.hotel = Hotel()
+
+        self._crear_menu()
+
+        lbl_info = ttk.Label(
+            self,
+            text="Sistema de Gestión de Hotel\n\nUsa el menú superior para consultar\nhabitaciones o registrar la salida\nde un huésped.",
+            justify="center",
+            font=("Arial", 10),
+        )
+        lbl_info.pack(expand=True)
+
+    def _crear_menu(self):
+        barra_menu = tk.Menu(self)
+        menu_principal = tk.Menu(barra_menu, tearoff=0)
+        menu_principal.add_command(label="Consultar habitaciones", command=self.abrir_habitaciones)
+        menu_principal.add_command(label="Salida de huéspedes", command=self.solicitar_salida)
+
+        barra_menu.add_cascade(label="Menú", menu=menu_principal)
+        self.config(menu=barra_menu)
+
+    def abrir_habitaciones(self):
+        VentanaHabitaciones(self, self.hotel)
+
+    def solicitar_salida(self):
+        dialogo = tk.Toplevel(self)
+        dialogo.title("Salida de huéspedes")
+        dialogo.geometry("260x120")
+        dialogo.resizable(False, False)
+        dialogo.grab_set()
+
+        ttk.Label(dialogo, text="Ingrese número de habitación (1-10):").pack(pady=10)
+        entry_num = ttk.Entry(dialogo, width=10)
+        entry_num.pack()
+
+        def aceptar():
+            try:
+                num = int(entry_num.get())
+                hab = self.hotel.buscar_habitacion(num)
+                if not hab:
+                    messagebox.showerror("Error", "La habitación debe estar entre 1 y 10.", parent=dialogo)
+                    return
+                if hab.disponible:
+                    messagebox.showerror("Error", "La habitación no está ocupada.", parent=dialogo)
+                    return
+                dialogo.destroy()
+                VentanaSalida(self, self.hotel, num)
+            except ValueError:
+                messagebox.showerror("Error", "Debe ingresar un número entero válido.", parent=dialogo)
+
+        ttk.Button(dialogo, text="Aceptar", command=aceptar).pack(pady=10)
+
+
+if __name__ == "__main__":
+    app = VentanaPrincipalHotel()
+    app.mainloop()
